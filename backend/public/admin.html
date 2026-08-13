@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Life OS · 管理后台</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1a2230;--muted:#7a8494;--line:#e6eaef;--brand:#0d9488;--red:#ef4444}
+body{font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
+aside{width:240px;background:#16231f;color:#cbd5d1;flex-shrink:0;position:fixed;top:0;bottom:0;left:0;overflow-y:auto;padding:20px 12px;z-index:10}
+aside .logo{font-size:16px;font-weight:700;color:#fff;padding:6px 10px 16px;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:12px}
+aside .group{font-size:11px;color:#64748b;letter-spacing:.5px;padding:12px 10px 4px}
+aside a{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;font-size:13px;color:#cbd5d1;cursor:pointer;margin-bottom:2px;transition:.15s}
+aside a:hover{background:rgba(255,255,255,.06);color:#fff}
+aside a.active{background:var(--brand);color:#fff}
+aside a .count{margin-left:auto;font-size:11px;background:rgba(255,255,255,.12);padding:1px 8px;border-radius:99px}
+main{flex:1;margin-left:240px;padding:28px 32px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+header h1{font-size:22px}
+header .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;border:none;font-size:13px;font-weight:600;cursor:pointer;transition:.15s}
+.btn-brand{background:var(--brand);color:#fff}
+.btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.btn-danger{background:#fff;border:1px solid #fecaca;color:var(--red)}
+.btn-sm{padding:5px 10px;font-size:12px;border-radius:8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-bottom:24px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.stat .n{font-size:26px;font-weight:700;color:var(--brand)}
+.stat .l{font-size:12px;color:var(--muted);margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px}
+.card h2{font-size:15px;margin-bottom:14px}
+.badge{display:inline-block;background:#e4f5f1;color:var(--brand);border-radius:99px;padding:2px 10px;font-size:11px;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:12px;border-bottom:1px solid #f0f3f5;vertical-align:middle}
+tr:hover td{background:#fafbfc}
+.row-title{font-weight:600}
+.row-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.actions{display:flex;gap:6px;white-space:nowrap}
+.search{width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:13px;margin-bottom:14px;outline:none}
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:none;align-items:center;justify-content:center}
+.modal-mask.show{display:flex}
+.modal{background:#fff;border-radius:16px;width:90%;max-width:560px;max-height:85vh;display:flex;flex-direction:column}
+.modal-head{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.modal-body{padding:20px;overflow-y:auto;flex:1}
+.modal-foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+.field-label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
+.field{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;outline:none}
+.field:focus{border-color:var(--brand)}
+textarea.field{min-height:70px;resize:vertical}
+.empty{text-align:center;color:var(--muted);padding:40px 0;font-size:13px}
+@media(max-width:768px){aside{display:none}main{margin-left:0;padding:18px}}
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="logo">AI Life OS 后台</div>
+  <div class="group">概览</div>
+  <a data-view="dashboard" class="active">📊 仪表盘</a>
+  <div id="groups"></div>
+</aside>
+
+<main id="main"></main>
+
+<div class="modal-mask" id="modal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modalTitle">编辑</h3><button class="btn btn-ghost btn-sm" onclick="closeModal()">关闭</button></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-brand" onclick="saveItem()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// 业务模块分组（按应用业务维度）
+const GROUPS = [
+  { name: '核心数据', items: ['goals','tasks','reminders','fragments','memories','persons'] },
+  { name: '成长与解决', items: ['solveCases','learningPlans','knowledgeItems','reviews','deliverables'] },
+  { name: '健康与心情', items: ['healthRecords','moodRecords','meditationSessions','journals','meditations'] },
+  { name: '系统设置', items: ['agents','consents','connectedDevices','connectedApps','chats'] },
+];
+
+// 集合名 → 中文
+const COLL = {
+  goals:'目标', tasks:'任务', reminders:'提醒', fragments:'碎片', memories:'记忆', persons:'人物',
+  solveCases:'解决案例', learningPlans:'学习计划', knowledgeItems:'知识条目', reviews:'复盘报告', deliverables:'交付物',
+  healthRecords:'健康记录', moodRecords:'心情记录', meditationSessions:'冥想记录', journals:'情绪日记', meditations:'冥想内容',
+  agents:'专家团队', consents:'授权', connectedDevices:'连接设备', connectedApps:'连接应用', chats:'对话记录',
+  milestones:'里程碑', plans:'计划', timeBlocks:'时间块', commitments:'承诺', events:'事件', insights:'洞察', sources:'来源', relationships:'关系', notifications:'通知', preferences:'偏好', users:'用户', jobs:'任务队列', agentResults:'专家分析结果'
+};
+
+// 每个模块的表单字段（业务化、可编辑）
+const FIELDS = {
+  goals: [
+    { key:'title', label:'目标标题', type:'text' },
+    { key:'domain', label:'领域', type:'select', options:['事业','健康','学习','时间','关系','财务','生活'] },
+    { key:'status', label:'状态', type:'select', options:['active','paused','done','archived'] },
+    { key:'motivation', label:'为什么做', type:'text' },
+    { key:'metric', label:'衡量标准', type:'text' },
+    { key:'nextAction', label:'下一步', type:'text' },
+    { key:'progress', label:'进度(0-100)', type:'number' },
+  ],
+  tasks: [
+    { key:'title', label:'任务标题', type:'text' },
+    { key:'status', label:'状态', type:'select', options:['pending','done'] },
+    { key:'priority', label:'优先级', type:'select', options:['1','2','3'] },
+    { key:'estimate', label:'预估(分钟)', type:'number' },
+    { key:'energy', label:'精力', type:'select', options:['high','medium','low'] },
+  ],
+  reminders: [
+    { key:'title', label:'提醒内容', type:'text' },
+    { key:'status', label:'状态', type:'select', options:['pending','done','snoozed'] },
+    { key:'source', label:'来源', type:'text' },
+    { key:'action', label:'推荐动作', type:'text' },
+  ],
+  fragments: [
+    { key:'title', label:'标题', type:'text' },
+    { key:'type', label:'类型', type:'select', options:['text','link','image','audio','file'] },
+    { key:'summary', label:'摘要', type:'textarea' },
+    { key:'tags', label:'标签(逗号分隔)', type:'text' },
+  ],
+  memories: [
+    { key:'content', label:'记忆内容', type:'textarea' },
+    { key:'type', label:'类型', type:'select', options:['identity','goal','habit','person','knowledge','value','preference','state'] },
+    { key:'source', label:'来源', type:'text' },
+    { key:'confidence', label:'可信度(0-1)', type:'number' },
+  ],
+  persons: [
+    { key:'name', label:'姓名', type:'text' },
+    { key:'relation', label:'关系', type:'text' },
+    { key:'birthday', label:'生日', type:'text' },
+    { key:'notes', label:'备注', type:'textarea' },
+  ],
+  solveCases: [
+    { key:'problem', label:'问题', type:'textarea' },
+    { key:'domain', label:'领域', type:'text' },
+    { key:'status', label:'状态', type:'select', options:['analyzing','running','solved','executed'] },
+  ],
+  healthRecords: [
+    { key:'metric', label:'指标', type:'select', options:['sleep','steps','heart','weight','water'] },
+    { key:'value', label:'数值', type:'number' },
+  ],
+  moodRecords: [
+    { key:'value', label:'心情', type:'select', options:['很好','不错','一般','低落'] },
+  ],
+  knowledgeItems: [
+    { key:'title', label:'标题', type:'text' },
+    { key:'topic', label:'主题', type:'text' },
+    { key:'summary', label:'摘要', type:'textarea' },
+    { key:'reviewState', label:'掌握状态', type:'select', options:['new','learning','mastered'] },
+  ],
+  reviews: [
+    { key:'period', label:'周期', type:'select', options:['daily','weekly','monthly','yearly'] },
+    { key:'summary', label:'总结', type:'textarea' },
+  ],
+  learningPlans: [
+    { key:'title', label:'计划名', type:'text' },
+    { key:'objective', label:'目标', type:'text' },
+  ],
+  meditations: [
+    { key:'name', label:'名称', type:'text' },
+    { key:'category', label:'分类', type:'text' },
+    { key:'minutes', label:'时长(分钟)', type:'number' },
+  ],
+  consents: [
+    { key:'scope', label:'范围', type:'text' },
+    { key:'granted', label:'已授权', type:'select', options:['true','false'] },
+  ],
+  agents: [
+    { key:'name', label:'名称', type:'text' },
+    { key:'domain', label:'领域', type:'text' },
+    { key:'desc', label:'描述', type:'textarea' },
+  ],
+};
+
+// 表格第一列显示字段
+const TITLE = { goals:'title', tasks:'title', reminders:'title', fragments:'title', memories:'content', persons:'name', solveCases:'problem', healthRecords:'metric', moodRecords:'value', knowledgeItems:'title', reviews:'summary', learningPlans:'title', meditations:'name', consents:'scope', agents:'name', deliverables:'type', chats:'title', timeBlocks:'title', milestones:'title', meditationSessions:'type', journals:'text', connectedDevices:'name', connectedApps:'name', notifications:'type', preferences:'type', commitments:'content', events:'title', insights:'summary', sources:'title', relationships:'type' };
+const SUB = { goals:['domain','status'], tasks:['status'], reminders:['status'], fragments:['type','status'], memories:['type'], persons:['relation'], solveCases:['domain','status'], healthRecords:['value'], moodRecords:['time'], knowledgeItems:['topic'], reviews:['period'], learningPlans:['objective'], meditations:['minutes'], consents:['granted'], agents:['domain'], timeBlocks:['start'], meditationSessions:['duration'], journals:['mood'] };
+
+let state = {view:'dashboard',coll:null,item:null};
+let currentItems = [];
+
+function cn(coll){ return COLL[coll] || coll; }
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function api(path, opts={}) {
+  const res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  if(!res.ok){const t=await res.text();throw new Error(t||res.status)}
+  return res.json();
+}
+
+async function init(){
+  document.querySelectorAll('aside a[data-view]').forEach(a=>a.onclick=()=>go('dashboard'));
+  await loadDashboard();
+  await loadGroups();
+}
+
+async function loadDashboard(){
+  const d = await api('/api/admin');
+  const c = d.counts;
+  const keyCards = {goals:'目标',tasks:'任务',reminders:'提醒',fragments:'碎片',memories:'记忆',persons:'人物',solveCases:'解决案例',knowledgeItems:'知识条目',healthRecords:'健康记录',journals:'情绪日记'};
+  const stats = Object.keys(keyCards).map(k=>`<div class="stat"><div class="n">${c[k]||0}</div><div class="l">${keyCards[k]}</div></div>`).join('');
+  const llm = d.llm.configured ? `<span class="badge">已配置 · ${d.llm.model}</span>` : '<span class="badge" style="background:#fef2f2;color:#ef4444">未配置</span>';
+  document.getElementById('main').innerHTML = `
+    <header><div><h1>仪表盘</h1><div class="sub">${new Date(d.time).toLocaleString('zh-CN')} · 大模型 ${llm}</div></div>
+    <button class="btn btn-brand" onclick="location.reload()">刷新</button></header>
+    <div class="stats">${stats}</div>
+    <div class="card"><h2>用户画像</h2>
+      <p style="font-size:13px;line-height:1.8"><b>称呼</b>：${d.profile.nickname||d.profile.name||'未设置'}　<b>沟通风格</b>：${d.profile.communicationStyle||'—'}　<b>已认识</b>：${d.profile.onboarded?'是':'否'}</p>
+      <p style="font-size:12px;color:var(--muted);margin-top:8px">目标：${(d.profile.goals||[]).join('、')||'无'}</p>
+    </div>
+    <div class="card"><h2>说明</h2><p style="font-size:13px;color:var(--muted);line-height:1.8">左侧按业务模块分区，点进去可以<b>新增、编辑、删除</b>各模块的数据。所有数据实时同步到 App。</p></div>`;
+}
+
+async function loadGroups(){
+  const cols = await api('/api/admin/collections');
+  const countMap = {};
+  cols.forEach(c=>countMap[c.name]=c.count);
+  const nav = document.getElementById('groups');
+  nav.innerHTML = GROUPS.map(g=>`
+    <div class="group">${g.name}</div>
+    ${g.items.map(coll=>`<a data-coll="${coll}" onclick="goColl('${coll}')">${cn(coll)}<span class="count">${countMap[coll]||0}</span></a>`).join('')}
+  `).join('');
+}
+
+function setActive(el){document.querySelectorAll('aside a').forEach(a=>a.classList.remove('active'));if(el)el.classList.add('active');}
+
+function go(){ state.view='dashboard'; state.coll=null; setActive(document.querySelector('aside a[data-view]')); loadDashboard(); }
+
+async function goColl(name){
+  state.view='collection'; state.coll=name;
+  setActive(document.querySelector(`aside a[data-coll="${name}"]`));
+  currentItems = await api(`/api/admin/c/${name}`);
+  renderTable(name);
+}
+
+function renderTable(name){
+  const titleKey = TITLE[name] || 'id';
+  const subKeys = SUB[name] || [];
+  const rows = currentItems.map((it,i)=>`
+    <tr>
+      <td class="row-title">${esc(it[titleKey] ?? it.id)}<div class="row-sub">${it.id}</div></td>
+      <td>${subKeys.map(k=>`<span class="badge">${esc(it[k] ?? '—')}</span>`).join(' ')}</td>
+      <td class="actions">
+        <button class="btn btn-ghost btn-sm" onclick="openEdit(${i})">编辑</button>
+        <button class="btn btn-danger btn-sm" onclick="delItem(${i})">删除</button>
+      </td>
+    </tr>`).join('');
+  document.getElementById('main').innerHTML = `
+    <header><div><h1>${cn(name)}</h1><div class="sub">共 ${currentItems.length} 条</div></div>
+    <button class="btn btn-brand" onclick="openCreate()">＋ 新增${cn(name)}</button></header>
+    <div class="card">
+      <input class="search" id="search" placeholder="搜索…" oninput="filterTable('${name}')">
+      ${currentItems.length ? `<table><thead><tr><th>标题</th><th>信息</th><th style="width:140px">操作</th></tr></thead><tbody id="tbody">${rows}</tbody></table>` : '<div class="empty">暂无数据，点右上角「新增」添加</div>'}
+    </div>`;
+}
+
+function filterTable(name){
+  const q = document.getElementById('search').value.toLowerCase();
+  const titleKey = TITLE[name] || 'id';
+  const filtered = currentItems.filter(it=>String(it[titleKey]||'').toLowerCase().includes(q));
+  const subKeys = SUB[name]||[];
+  document.getElementById('tbody').innerHTML = filtered.map(it=>{
+    const idx = currentItems.indexOf(it);
+    return `<tr><td class="row-title">${esc(it[titleKey]??it.id)}<div class="row-sub">${it.id}</div></td><td>${subKeys.map(k=>`<span class="badge">${esc(it[k]??'—')}</span>`).join(' ')}</td><td class="actions"><button class="btn btn-ghost btn-sm" onclick="openEdit(${idx})">编辑</button><button class="btn btn-danger btn-sm" onclick="delItem(${idx})">删除</button></td></tr>`;
+  }).join('');
+}
+
+function openCreate(){ state.item = null; openModal(null); }
+function openEdit(i){ state.item = currentItems[i]; openModal(currentItems[i]); }
+
+function openModal(item){
+  document.getElementById('modalTitle').textContent = cn(state.coll) + (item ? ' · 编辑' : ' · 新增');
+  const fields = FIELDS[state.coll];
+  let body;
+  if (fields) {
+    body = fields.map(f=>{
+      const val = item ? (Array.isArray(item[f.key]) ? item[f.key].join(',') : (item[f.key] ?? '')) : '';
+      if (f.type === 'textarea') return `<label class="field-label">${f.label}</label><textarea class="field" data-key="${f.key}">${esc(val)}</textarea>`;
+      if (f.type === 'select') return `<label class="field-label">${f.label}</label><select class="field" data-key="${f.key}">${f.options.map(o=>`<option ${String(val)===o?'selected':''}>${o}</option>`).join('')}</select>`;
+      return `<label class="field-label">${f.label}</label><input class="field" data-key="${f.key}" type="${f.type}" value="${esc(val)}">`;
+    }).join('');
+  } else {
+    // 未定义表单的模块，退回 JSON 编辑
+    body = `<label class="field-label">JSON（该模块暂未做专用表单）</label><textarea class="field" id="jsonEditor" style="min-height:300px;font-family:monospace">${JSON.stringify(item ? item : {}, null, 2)}</textarea>`;
+  }
+  document.getElementById('modalBody').innerHTML = body;
+  document.getElementById('modal').classList.add('show');
+}
+function closeModal(){ document.getElementById('modal').classList.remove('show'); }
+
+function collectForm(){
+  const fields = FIELDS[state.coll];
+  if (!fields) { try { return JSON.parse(document.getElementById('jsonEditor').value); } catch(e){ throw new Error('JSON 格式错误'); } }
+  const obj = {};
+  document.querySelectorAll('#modalBody .field').forEach(el=>{
+    let v = el.value;
+    if (el.type === 'number') v = parseFloat(v) || 0;
+    if (el.dataset.key === 'tags') v = v.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+    obj[el.dataset.key] = v;
+  });
+  return obj;
+}
+
+async function saveItem(){
+  try {
+    const obj = collectForm();
+    if (state.item){
+      await api(`/api/admin/c/${state.coll}/${state.item.id}`, {method:'PUT', body:JSON.stringify(obj)});
+    } else {
+      await api(`/api/admin/c/${state.coll}`, {method:'POST', body:JSON.stringify(obj)});
+    }
+    closeModal();
+    await goColl(state.coll);
+  } catch(e){ alert('保存失败：'+e.message); }
+}
+
+async function delItem(i){
+  const it = currentItems[i];
+  if(!confirm(`确定删除这条「${it[TITLE[state.coll]]||it.id}」？`)) return;
+  await api(`/api/admin/c/${state.coll}/${it.id}`, {method:'DELETE'});
+  await goColl(state.coll);
+}
+
+init();
+</script>
+</body>
+</html>

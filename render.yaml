@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ai-life-os
+    runtime: node
+    buildCommand: npm install --prefix backend && npm install --prefix frontend && npm --prefix frontend run build
+    startCommand: node backend/src/index.js
+    envVars:
+      - key: ARK_API_KEY
+        sync: false
+      - key: ARK_MODEL
+        value: doubao-seed-2-0-mini-260428
+      - key: ARK_BASE_URL
+        value: https://ark.cn-beijing.volces.com/api/v3
+      - key: DATA_DIR
+        value: /var/data
